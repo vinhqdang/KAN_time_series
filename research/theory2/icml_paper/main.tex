@@ -1,0 +1,842 @@
+%%%%%%%% ICML 2027 SUBMISSION DRAFT %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Style: icml2026.sty (version of 2025-10-29) downloaded from
+% https://media.icml.cc/Conferences/ICML2026/Styles/icml2026.zip on 2026-11-04.
+% No icml2027 style was available on icml.cc on that date.
+% SWAP TO icml2027.sty WHEN IT IS RELEASED (see NOTES.md).
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\documentclass{article}
+
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+
+% Blind submission version:
+\usepackage{icml2026}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\usepgfplotslibrary{fillbetween}
+\usepackage[capitalize,noabbrev]{cleveref}
+\usepackage{url}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% ---------- project macros ----------
+% Lean names: typeset in tt, breakable at underscores.
+\makeatletter
+\g@addto@macro{\UrlBreaks}{\do\_}
+\makeatother
+\newcommand{\lname}[1]{\nolinkurl{#1}}
+\newcommand{\lean}[1]{\par\noindent{\footnotesize\textsf{Lean:}~#1}\par}
+\newcommand{\nolean}[1]{\par\noindent{\footnotesize\textsf{Lean:}~not machine-checked (#1).}\par}
+% Placeholders for results that do not exist yet. Never replace with invented numbers.
+\definecolor{phcolor}{RGB}{176,32,32}
+\newcommand{\PH}[1]{{\color{phcolor}\textbf{[PLACEHOLDER: #1]}}}
+
+\newcommand{\Es}{E_{\mathrm S}}
+\newcommand{\Ex}{E_{\times}}
+\newcommand{\Eo}{E_{\circ}}
+\newcommand{\Eu}{E_{\uparrow}}
+\newcommand{\GT}{G_T}
+\newcommand{\GS}{G_{\mathrm S}}
+\newcommand{\rel}{\mathrm{rel}}
+\newcommand{\anc}{\mathrm{anc}}
+\newcommand{\desc}{\mathrm{desc}}
+\newcommand{\Src}{\mathrm{Src}}
+\newcommand{\srho}{s_\rho}
+\newcommand{\neff}{n_{\mathrm{eff}}}
+\newcommand{\nhalf}{n_{1/2}}
+\newcommand{\atanh}{\operatorname{atanh}}
+
+\icmltitlerunning{How the Start of a Simulation Makes Time-Unrolled Benchmarks Sortable}
+
+\begin{document}
+
+
+\twocolumn[
+  \icmltitle{How the Start of a Simulation Makes Time-Unrolled\\
+    Causal-Discovery Benchmarks Sortable}
+
+  \begin{icmlauthorlist}
+    \icmlauthor{Anonymous Authors}{anon}
+  \end{icmlauthorlist}
+  \icmlaffiliation{anon}{Anonymous Institution}
+  \icmlcorrespondingauthor{Anonymous Authors}{anonymous@example.com}
+  \icmlkeywords{causal discovery, sortability, time series, benchmarks, formal verification}
+
+  \vskip 0.3in
+]
+
+\printAffiliationsAndNotice{}
+
+\begin{abstract}
+Time-unrolled DAGs with strongly connected summary graphs have been proposed
+as causal-discovery benchmarks on which sorting variables by their number of
+relatives (rel-sortability) is uninformative. We compute the exact
+rel-sortability of every edge of a time-unrolled DAG, for every summary graph
+with self-loops and every horizon, and draw four conclusions for benchmark
+generators. (i) Strong connectivity does not protect at benchmark horizons: a
+directed ring is perfectly rel-sortable for every horizon up to its size, and
+every summary graph that is not a union of strongly connected components,
+such as a river network, stays above the uninformative value $1/2$ for all
+horizons. (ii) Much of the
+excess is caused by the fixed start of the simulation. After a latent burn-in
+of $\Delta$ slices, $\Delta$ the largest finite distance in the summary graph,
+the value is exact and fixed by the source strongly connected components, and
+$\Delta$ cannot be lowered. The exact and stationary results are
+machine-checked in Lean~4. (iii) With time labels hidden, the fixed start
+raised the order accuracy of a relatives-sorting baseline by $0.13$ on average; the exact
+values predict the sign and rank the conditions, and a post hoc detectability
+calculation reproduces the size. The fixed start also makes the data
+var-sortable: on raw data, DAGMA, NOTEARS and GOLEM improved sharply, and DAGMA
+and NOTEARS beat FLOP on in-trees but lost to it after a burn-in. (iv) Whether
+a relatives count can be estimated from one autocorrelated record is a
+separate question: on a river benchmark it was saturated by a latent driver,
+and a physical testbed gave partial support.
+\end{abstract}
+
+%=============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Simulated benchmarks drive much of causal discovery, and several of their
+regularities can be exploited without any causal reasoning. Marginal variances
+tend to grow along the causal order (\emph{var-sortability};
+\citealp{reisach2021beware}), so a method that sorts by variance does well on
+data from common generators, and it explains the strong benchmark performance of some
+continuous-optimisation methods, a family that includes NOTEARS
+\citep{zheng2018notears}. The
+coefficient of determination $R^2$ has the same property and is scale
+invariant \citep{reisach2023scale}; internally standardised structural
+models are not var-sortable by construction and, empirically, mostly not
+$R^2$-sortable \citep{ormaniec2025standardizing}; and \citet{herman2025unitless} relate the
+$R^2$ pattern to colliders and confounders and propose a generator that avoids
+it. Most recently, \citet{reisach2026topological} defined
+\emph{rel-sortability}, which orders a node by the number of its
+\emph{relatives} (nodes joined to it by an open path, marginally dependent on
+it under faithfulness). Relatives are a property of the graph alone, so the
+criterion cannot be removed by reweighting. For random DAGs it is high; for
+\emph{time-unrolled} DAGs built from a summary graph with self-loops,
+\citet[Thm.~4]{reisach2026topological} show that it tends to $1/2$ if every
+weakly connected component of the summary graph is strongly connected, and
+they propose such graphs as benchmarks. Only sufficiency is shown in the arXiv
+version; they do not analyse the value beyond this case.
+
+Three questions remain open, and they matter for real time series, whose
+summary graphs are often feed-forward (rivers, supply chains, signalling
+cascades): (Q1) what is the rel-sortability of a time-unrolled DAG when the
+summary graph is not strongly connected; (Q2) does it depend on how the series
+is started and observed; and (Q3) can a relatives count be estimated from one
+finite, autocorrelated record, so that a method could actually exploit it?
+
+\textbf{Contributions.} We read the exact values as statements about
+benchmark generators.
+\textbf{(1) Short horizons.} The exact rel-sortability of every edge of the
+time-unrolled DAG $\GT$, for every summary graph with self-loops and every $T$
+(\cref{thm:edge}); its limit $\tfrac12+|\Ex|/(2|\Es|)$ with the rate
+$\min(\Delta,T{-}1)/(T{-}1)$ (\cref{thm:limit}); and necessity of the condition of
+\citet[Thm.~4]{reisach2026topological} (\cref{cor:iff}). Strongly connected
+summary graphs are not protected at the horizons proposed for benchmarks (a
+ring has $\srho(\GT)=1$ for all $T\le p$).
+\textbf{(2) Burn-in.} The excess for chains and out-trees is a boundary effect
+of the deterministic start (\cref{prop:boundary}); after a latent burn-in of
+$B\ge\Delta$ slices the value is exact for every $T$ and fixed by the
+\emph{source} strongly connected components (\cref{thm:stat,cor:statiff}), and
+$B\ge\Delta$ cannot be lowered (\cref{rem:sharp}). (1) and (2) are
+machine-checked in Lean~4 (\cref{sec:lean}).
+\textbf{(3) Benchmark effect} (\cref{sec:b1}). With time labels hidden, the
+fixed start inflates rel-sortability (the exact values give the sign and the
+ranking of conditions, not the size) and var-sortability. On raw data DAGMA
+and NOTEARS overtake FLOP on in-trees under the fixed start and fall behind it
+after a burn-in, which we had not predicted; FLOP remains the best label-free
+method on average. We attribute this ranking change to var-sortability, as a
+hypothesis that our theory does not cover. The experiment, its replication and
+the extension to competitive learners each had a time-stamped plan; a survey
+of deployed generators shows which are exposed.
+\textbf{(4) Finite samples and real data.} Limits for directed
+Erd\H{o}s--R\'enyi summary graphs proved on paper (\cref{prop:er}); an
+effective sample size and the saturation of relatives counts by a latent
+driver (\cref{sec:finite}); and real-data studies with time-stamped analysis
+plans, reported with every failed test (\cref{sec:real}).
+
+The graph results of (1) are short consequences of a walk-length lemma and of
+\citet[Lemma~1]{reisach2026topological}. Their value is that they determine
+the value for every summary graph, horizon and start, and change what a
+benchmark designer should conclude: much of the rel-sortability of
+time-unrolled benchmarks is an artefact of how the simulation is started. The
+finite-sample results use textbook tools. We see the paper as a completion of
+the unrolled-graph analysis of \citet[Section~5]{reisach2026topological} plus
+a finite-sample and real-data layer, not as a new theory of sortability.
+
+\textbf{Related work.} Varsortability~\citep{reisach2021beware} and
+$R^2$-sortability~\citep{reisach2023scale} have been analysed for standardised
+SCMs~\citep{ormaniec2025standardizing}, for unit-free generators with a time-series
+extension~\citep{herman2025unitless}, and, for time series, by
+\citet{lohse2025sortability}, who adapt both criteria to summary graphs, note that
+cyclic pairs push the signal towards $1/2$, and measure them on river-flow and Causal
+Chambers data; they give no theorem and do not study relatives or observation
+schemes. \citet{reisach2026topological} introduce rel-sortability and the
+time-unrolled DAG, and prove that strong connectivity of every weak component of the
+summary graph is sufficient for the limit $1/2$. Aggregation and subsampling change time-series models
+\citep{weiss1984systematic,breitung2002temporal} and identifiability
+\citep{gong2015subsampled,gong2017aggregated}; their effect on sortability is in
+\cref{app:agg}. The size distortion of a Pearson test with the nominal sample size under
+autocorrelation is classical~\citep{bartlett1935, clifford1989, roy1989} and is
+handled in practice by effective sample sizes~\citep{runge2019detecting,
+afyouni2019effective}; testing the independence of two series through lagged
+cross-correlations goes back to \citet{haugh1976checking}. Residual confounding by
+unreliable covariates is also known~\citep{westfall2016confounding}. Formal libraries
+for causal inference exist~\citep{tan2026causalsmith}. Time-series discovery methods
+such as PCMCI and PCMCI+~\citep{runge2019detecting,runge2020pcmciplus},
+VAR-LiNGAM~\citep{hyvarinen2010varlingam} and DYNOTEARS~\citep{pamfil2020dynotears}
+use time order, and benchmarks for them include CauseMe~\citep{runge2019inferring},
+the Causality 4 Climate competition~\citep{weichwald2020causal} and
+CausalTime~\citep{cheng2024causaltime}; our finite-sample results concern only the
+marginal tests that define relatives. Robustness of score-based learners to
+violated assumptions is studied by \citet{montagna2023assumption}.
+
+%=============================================================================
+\section{Setting}
+\label{sec:setting}
+
+For a directed graph, $\anc(y)$ and $\desc(y)$ contain $y$; the relatives of
+$y$ are $\rel(y)=\desc(\anc(y))=\{z:\anc(y)\cap\anc(z)\neq\emptyset\}$ and
+$\rho(y)=|\rel(y)|$. For an edge $(x,y)$, $\srho(x,y)=1,\tfrac12,0$ if
+$\rho(x)<,=,>\rho(y)$, and $\srho(G)$ is the mean over \emph{edges}, as in
+\citet[Eq.~(4)]{reisach2026topological} (quoted verbatim in \cref{app:exact}).
+A value $1/2$ means the criterion carries no orientation information.
+
+A \emph{summary graph} $\GS=(V,\Es)$ has $p\ge2$ nodes and a self-loop at every
+node. The \emph{time-unrolled DAG} $\GT$ has nodes $v(t)$, $t\in\{1,\dots,T\}$,
+and an edge $(i(t),j(t{+}1))$ for each $(i,j)\in\Es$ and $t<T$, so every
+summary edge has $T-1$ copies, all at lag one (a VAR(1)-shaped unrolling;
+other lags are discussed after \cref{thm:stat}). $d(u,v)$ is the shortest-path
+length in $\GS$ (self-loops ignored; $d(v,v)=0$; $\infty$ if unreachable), and
+$\anc_S$, $\rel_S$ are taken in $\GS$. SCC means strongly connected component.
+$\Ex\subseteq\Es$ is the set of edges between different SCCs and
+$\Eo=\Es\setminus\Ex$. A \emph{source} SCC has no incoming edge from another
+SCC, and $\Src(v)$ is the set of source SCCs that reach $v$.
+
+%=============================================================================
+\section{Exact Rel-Sortability of Time-Unrolled DAGs}
+\label{sec:exact}
+
+\begin{theorem}[every edge, every $T$]\label{thm:edge}
+For $(i,j)\in\Es$ and $1\le t<T$, the edge $(i(t),j(t{+}1))$ of $\GT$ has
+$\srho=1$ if some $u\in V$ satisfies $d(u,j)\le t\le d(u,i)$, and $\srho=1/2$
+otherwise. The value does not depend on $T$.
+\lean{\lname{edge_score_dist}, \lname{edge_score}, \lname{strictCond_iff_dist}.}
+\end{theorem}
+\emph{Sketch.} Every edge of $\GT$ advances time by one, so $u(s)$ is an
+ancestor of $v(t)$ iff $d(u,v)\le t-s$ (pad a shortest path with self-loops).
+Hence the roots of $v(t)$ are $\{u(1):d(u,v)\le t-1\}$. Since $i(t)$ is a
+parent of $j(t{+}1)$, $\rel(i(t))\subseteq\rel(j(t{+}1))$, and the inclusion
+is strict iff $j(t{+}1)$ has a root that $i(t)$ lacks
+\citep[Thm.~1, Lemma~1]{reisach2026topological}. Full proof in
+\cref{app:exact}. (The Lean proof characterises $\rel$ in $\GT$ directly and
+does not use their Lemma~1.)
+
+\begin{theorem}[exact limit and rate]\label{thm:limit}
+For every $T\ge2$, with $L(\GS)=\tfrac12+\frac{|\Ex|}{2|\Es|}$ and
+$\Delta\le p-1$ the largest finite shortest-path distance in $\GS$,
+\[
+\begin{aligned}
+0\le \srho(\GT)-L(\GS)&\le\frac{\min(\Delta,T{-}1)\,|\Eo|}{2(T-1)|\Es|}\\
+&\le\frac{p-1}{2(T-1)},
+\end{aligned}
+\]
+so $\lim_{T\to\infty}\srho(\GT)=L(\GS)$.
+\lean{\lname{sRho_unrolled_exact}, \lname{sRho_unrolled_bounds_maxFinDist}, \lname{tendsto_sRho_GT}.}
+\end{theorem}
+\emph{Sketch.} For a crossing edge, $j$ does not reach $i$; take $u=j$ in
+\cref{thm:edge}: all $T-1$ copies score $1$. For an edge inside an SCC, $i$ and
+$j$ are reached by the same nodes, which forces $t\le d(u,i)\le\Delta$, so at
+most $\Delta$ copies score $1$.
+
+\begin{corollary}[necessary and sufficient condition]\label{cor:iff}
+$\lim_T\srho(\GT)=1/2$ iff every weakly connected component of $\GS$ is
+strongly connected. Otherwise $\srho(\GT)\ge\tfrac12+\frac1{2|\Es|}$ for every
+$T$. The ``if'' half is \citet[Thm.~4]{reisach2026topological}. If $\GS$ is
+acyclic apart from self-loops, with $m$ other edges, $L=\tfrac12+\frac{m}{2(m+p)}$
+whatever its shape (chain, in-tree, out-tree, collider).
+\lean{\lname{tendsto_half_iff}, \lname{crossEdges_eq_empty_tfae}, \lname{sRho_unrolled_ge_of_cross}, \lname{reisach_theorem4}, \lname{limitValue_dag}.}
+\end{corollary}
+
+\begin{proposition}[the excess is a boundary effect]\label{prop:boundary}
+For $t\ge p$, $\rho(v(t))=T\,|\rel_S(v)|-\sum_{w\in\rel_S(v)}d(\anc_S(v),w)$.
+\lean{\lname{rho_unrolled_large_t}, \lname{rho_unrolled_eq}.}
+\end{proposition}
+So for a crossing edge with $\rel_S(i)=\rel_S(j)$ (root to child in an
+out-tree, a chain), the strict order rests on $O(1)$ extra relatives out of
+$\Theta(T)$, all located in the first $p$ slices. \Cref{fig:chain} shows the
+smallest case. A sample-based relatives count on a long record cannot see such
+a difference, which motivates the stationary version.
+
+
+\begin{theorem}[stationary start]\label{thm:stat}
+Observe the window of the last $T\ge2$ slices of $G_{B+T}$ with a latent
+burn-in $B\ge\Delta$ (or of the infinite-past graph on $V\times\mathbb Z$), with
+relatives computed in the full graph. Then every window node has
+$\rho_W(v(t))=T|\rel_S(v)|$, and for every $T$
+\[
+\srho^{W}=\tfrac12+\frac{|\Eu|}{2|\Es|},\;
+\Eu=\{(i,j)\in\Es:\Src(i)\neq\Src(j)\}.
+\]
+\lean{\lname{rhoBurn_eq_maxFinDist}, \lname{sBurn_eq_maxFinDist}, \lname{rhoZ_eq}, \lname{sZ_eq}, \lname{relSet_eq_iff_src}; sharpness: \lname{edgeLoops_burn_sharp}.}
+\end{theorem}
+\emph{Sketch.} After $\Delta$ slices every finite distance is absorbed, so
+$w(s)\in\rel(v(t))$ iff $\anc_S(v)\cap\anc_S(w)\ne\emptyset$. For an edge
+$(i,j)$, $\rel_S(i)\subseteq\rel_S(j)$ with equality iff $\Src(i)=\Src(j)$.
+The burn-in cannot be shorter in general: for one edge with self-loops
+($\Delta=1$), $B=0$ leaves $\srho^W\ge2/3$ for every $T$ (\cref{rem:sharp}).
+
+\textbf{Scope: unit lags.} \Cref{thm:edge,thm:limit,thm:stat} are stated, and
+machine-checked, for VAR(1)-shaped unrollings. If each summary edge $(i,j)$
+instead acts at a lag $\tau_{ij}\in\{1,\dots,\tau_{\max}\}$ (self-loops at lag
+one), the same proofs go through with $d$ replaced by the lag-weighted
+distance $d_\tau$: the copy $(i(t),j(t{+}\tau_{ij}))$ is strict iff some $u$ has
+$d_\tau(u,j)-\tau_{ij}+1\le t\le d_\tau(u,i)$, the limit is unchanged, and the
+stationary result needs a burn-in $B\ge\Delta\tau_{\max}$ (paper proof,
+\cref{app:lags}; not machine-checked). Contemporaneous (lag-0) edges are not
+covered.
+
+\begin{corollary}[stationary condition; graph classes]\label{cor:statiff}
+$\srho^W=1/2$ iff every weakly connected component of $\GS$ has exactly one
+source SCC. Strongly connected graphs, out-forests, chains and forks give
+$1/2$. In an in-forest (a river network), $\srho^W=\tfrac12+\#\{\text{edges into
+confluences}\}/(2|\Es|)$, which exceeds $1/2$ iff there is a confluence.
+\lean{\lname{sBurn_eq_half_iff_maxFinDist}, \lname{sZ_eq_half_iff}, \lname{stat_half_of_outForest}, \lname{statValue_inForest}, \lname{statValue_inForest_gt_iff}, \lname{collider_stat}, \lname{fork_stat}.}
+\end{corollary}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=1.05cm,y=0.9cm,
+  nd/.style={circle,draw=black!70,fill=white,inner sep=1.2pt,minimum size=15pt,font=\scriptsize},
+  hl/.style={nd,draw={rgb,255:red,235;green,104;blue,52},line width=1.2pt,fill={rgb,255:red,253;green,226;blue,214}},
+  ar/.style={-latex,black!60,line width=0.6pt}]
+\fill[black!6,rounded corners=3pt] (0.55,-1.45) rectangle (1.45,0.45);
+\node[font=\tiny,black!70] at (1,-1.75) {latent if $B\ge\Delta$};
+\foreach \t in {1,...,5} {
+  \node[nd] (a\t) at (\t,0) {$a_{\t}$};
+  \ifnum\t=1 \node[hl] (b\t) at (\t,-1) {$b_{\t}$}; \else \node[nd] (b\t) at (\t,-1) {$b_{\t}$}; \fi
+  \node[font=\tiny,black!60] at (\t,0.62) {$t=\t$};
+}
+\foreach \t [evaluate=\t as \u using int(\t+1)] in {1,...,4} {
+  \draw[ar] (a\t) -- (a\u); \draw[ar] (b\t) -- (b\u); \draw[ar] (a\t) -- (b\u);
+}
+\end{tikzpicture}
+\vskip -0.05in
+\caption{Summary chain $a\to b$ unrolled to $T=5$. Every $a_t$ has the
+relatives $\{a_s\}\cup\{b_s:s\ge2\}$ ($2T-1$ nodes); every $b_t$ with $t\ge2$ also
+has $b_1$ ($2T$ nodes). So each edge $a_t\to b_{t+1}$ is strictly sorted
+(finite limit $L=2/3$), but only because of the root $b_1$ at the fixed start.
+With a latent burn-in slice, both counts are $2T$ and $\srho^W=1/2$.}
+\label{fig:chain}
+\vskip -0.15in
+\end{figure}
+\Cref{tab:examples} (appendix) shows the two versions for 3-node graphs: chain and fork have limit $0.7$ and stationary value $0.5$, the collider $0.7$ in both. In the finite generator every
+summary DAG with the same $m/p$ has the same value, so a benchmark built this
+way rewards relatives-sorting on chains and forks, where the stationary
+process gives no signal; for long stationary records the stationary value is
+the relevant one. All statements of this section were checked by exhaustive
+enumeration ($p\le4$ and $10^4$ random graphs with $p\le7$; 46{,}724 cases, 0
+failures; \cref{app:enum}).
+
+\textbf{Without self-loops} (\cref{app:noloop}). Every edge of $\GT$ still
+scores $1/2$ or $1$, independently of $T$, by an explicit walk-length
+criterion (machine-checked), and \citet[Thm.~4]{reisach2026topological} still
+holds, but the closed form and the converse of \cref{cor:iff} fail: for the
+single edge $0\to1$ without loops $\srho(\GT)=1/2$ for every $T$ (with loops
+the limit is $2/3$). The loop assumption is therefore necessary for the closed
+forms.
+
+\subsection{Random summary graphs}\label{sec:er}
+Let $\GS$ be the directed Erd\H{o}s--R\'enyi graph $G(p,c/p)$ plus a self-loop at
+every node, and $x$ the largest root of $x=1-e^{-cx}$ ($x=0$ for $c\le1$). By
+\cref{thm:limit,thm:stat} only $|\Ex|$ and $|\Eu|$ matter.
+
+\begin{proposition}[ER limits; proved on paper]\label{prop:er}
+Let $L(\GS)=\lim_{T\to\infty}\srho(\GT)$ at fixed $p$ and $S(\GS)=\srho^W$.
+In probability and in $L^1$ as $p\to\infty$,
+$L(\GS)\to\tfrac12+\frac{c(1-x^2)}{2(1+c)}$ and
+$S(\GS)\to\tfrac12+\frac{c\,F_\uparrow}{2(1+c)}$ with
+$F_\uparrow=(1-x)(1-e^{-c})+x(1-x)\big(1-e^{-c(1-x)d}\big)$, where $d$ is the
+smallest fixed point in $[0,1]$ of $d=1+e^{-c}-e^{-c(1-x)d}$ ($d=1$ for $c\le1$).
+\lean{only the deterministic witness lemmas for $E_\uparrow$ (\lname{upEdge_witness}, \lname{upEdges_subset_confluenceNL}); the probabilistic proof (\cref{app:erproof}) uses textbook Poisson-coupling, Chernoff and Galton--Watson facts \citep{hofstad2016random}. Not proved: rates, the window $c=1+\lambda p^{-1/3}$, a.s.\ convergence, fixed $T$ as $p$ grows.}
+\end{proposition}
+The first formula says that the fraction of non-loop edges inside an SCC tends
+to $x^2$ (giant strongly connected component, \citealp{dorogovtsev2001giant,dovgal2020birth}).
+$L(1)=3/4$, $L$ peaks at $0.754$ near $c=1.07$ and then decays like $e^{-c}$;
+$S$ peaks at $0.665$ near $c=1.09$ (\cref{fig:er} in the appendix). Random summary graphs are
+thus rel-sortable only near or below criticality, as the giant SCC removes the
+signal. For in-forests (rivers) the identities are exact (\cref{app:er}).
+
+\textbf{What the value means.} Show an edge in random order with the two
+relatives counts; the rule ``orient towards the larger count, flip a coin on
+ties'' has accuracy exactly $\srho$, never errs on an edge it decides, and no
+pairwise rule on the two counts does better (a few lines from Reisach et al.'s
+Theorem~1, \cref{app:x3}). So $\srho=0.7$ caps such a method at $70\%$
+orientation accuracy. Rules that also see node degrees can exceed it.
+\lean{\lname{accRule_sortRule}, \lname{accRule_le_sRho}, \lname{edgeAcc_sortRule_strict}.}
+
+%=============================================================================
+\section{What the Start Artefact Does to Benchmarks}
+\label{sec:b1}
+
+\textbf{Design (B1).} We unrolled 420 summary graphs (30 per family and
+$p\in\{5,10\}$; families in \cref{tab:b1}; details in \cref{app:b1}) over $T\in\{3,5,10\}$ and drew
+$n=1000$ linear-Gaussian trajectories (positive weights, heterogeneous noise)
+either with the fixed start of \citet{reisach2026topological} (G1) or after a
+latent burn-in of 100 steps (G2; an exact stationary start reproduced G2 to
+within $0.013$). Methods saw the $pT$ columns shuffled, with time labels
+hidden: rel-, $R^2$- and Var-SortnRegress
+\citep{reisach2026topological,reisach2023scale}, FLOP
+\citep{wienobst2026flop}, PC \citep{spirtes2000causation} in causal-learn
+\citep{zheng2024causallearn} and a random order; SID by gadjid
+\citep{henckel2024gadjid}. The analysis plan was committed before any
+algorithm was run (\cref{app:b1}). CIs below resample whole summary graphs.
+
+\begin{table}[t]
+\caption{B1, heterogeneous noise, raw data; means over 180 data sets per
+family. OA: order accuracy of rel- and Var-SortnRegress, G1 / G2. $\Delta$OA:
+G1$-$G2 for rel, with 95\% graph-cluster bootstrap CI. SC: strongly connected.}
+\label{tab:b1}
+\vskip 0.05in
+\centering\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccc}
+\toprule
+family & exact $\srho$ & rel OA & $\Delta$OA rel & var OA\\
+\midrule
+symER (SC) & .78/.50 & .63/.50 & $+.126$ [.115,.137] & .64/.50\\
+ring (SC)  & .95/.50 & .69/.51 & $+.180$ [.167,.193] & .73/.50\\
+chain      & .89/.50 & .75/.53 & $+.217$ [.209,.226] & .93/.70\\
+out-tree   & .84/.50 & .69/.55 & $+.144$ [.127,.161] & .94/.71\\
+in-tree    & .79/.66 & .74/.67 & $+.069$ [.057,.081] & .95/.72\\
+ER($c{=}1$)& .77/.56 & .67/.59 & $+.085$ [.068,.103] & .86/.65\\
+ER($c{=}2$)& .83/.52 & .70/.59 & $+.109$ [.092,.127] & .74/.59\\
+\bottomrule
+\end{tabular}
+\vskip -0.1in
+\end{table}
+
+\textbf{Rel-sortability: the exact values give sign and ranking.} The fixed start raised rel-SortnRegress order accuracy in all
+five non-strongly-connected families (pooled over these five $+0.125$, 95\% CI
+$[0.116,0.134]$; Holm $p\le1.1\cdot10^{-10}$ per family; $+0.133$ over all
+seven). Because this order accuracy is essentially the estimated
+rel-sortability, the hypothesis tests whether the estimated counts track the
+exact values, not algorithm impact. They track, at about half the size: across
+the 42 (family, $p$, $T$) cells, Spearman $0.80$ with the exact gap
+$\srho(\GT)-\srho^W$ (graph-cluster permutation $p\le10^{-4}$; $0.62$ over
+graph--horizon units), slope $0.53$. So the exact gap predicts the sign of the
+gain and ranks the cells, but not its size. A post hoc calculation
+(\cref{fig:oracle}, \cref{app:b1x}) reproduces the size: the expected outcome
+of the same thresholded-correlation sort under the exact start-dependent
+window covariances, with the probability that each correlation is detected at
+$n=1000$, matches the gain with cell $R^2=0.97$ and slope $1.03$. This is the
+analytic expectation of the algorithm, so it checks that the simulated gain
+has the size its covariances imply; it does not separate the structural
+mechanism of \cref{sec:exact} (pairs that are relatives under one start only)
+from a general change of correlation strength during the transient. In a
+joint regression the exact gap adds nothing to it (coefficient $-0.05$). On
+rings with $p=T=10$, for example, the gap is $0.50$ but only $40\%$ of the
+relatives have a detectable correlation; the calculation gives $+0.094$ and we
+observed $+0.079$. The gain does not come from
+the latently confounded first window slice: without edges leaving it, it is
+$+0.089$ $[0.079,0.100]$. Strong connectivity did not protect
+short horizons: on rings and symmetrised ER graphs the gain was $+0.13$ to
+$+0.31$ in all six cells with $T<p$ and $+0.08$ to $+0.22$ in four of the six
+cells with $T\ge p$, as the exact values predicted (rings: $\srho(\GT)=1$ for
+$T\le p$). A separately planned replication (B1-NL, \cref{app:b1nl}; new
+seeds) with nonlinear additive dynamics, signed weights, and signed weights
+with uniform noise reproduced the gain in all 126 cells (pooled $+0.108$,
+$+0.137$, $+0.137$; 5/5 families significant in each; Spearman $0.68$--$0.82$,
+slopes $0.34$--$0.56$).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_oracle.pdf}
+\vskip -0.1in
+\caption{B1: observed G1$-$G2 gain in rel-SortnRegress order accuracy per
+(family, $p$, $T$) cell (marker size grows with $T$; squares: strongly
+connected) against the exact population gap (left) and against the post hoc
+expectation of the algorithm under the exact window covariances (right).
+Dotted: identity.}
+\label{fig:oracle}
+\vskip -0.1in
+\end{figure}
+
+\textbf{Sort-based baselines.} The start changed the size of most method
+differences (Holm-significant G1$\times$G2 interactions in 294 of 595
+pair$\times$cell SHD tests) and flipped the sign of 11 (Holm over 1{,}190
+tests), all among sort-based baselines: e.g.\ on chains rel-SortnRegress beat
+$R^2$-SortnRegress under G1 and lost under G2. These baselines are no better
+than the empty graph on SHD under G2 ($\mathrm{SHD}/|E|=1.39$--$2.04$; FLOP
+$0.46$ and PC $0.64$ never exceed $1$), so SID is the more informative metric
+for them. In B1-NL the swap hypothesis was supported by the plan's rule under
+nonlinear dynamics, but only through one swap between two weak baselines, and
+not under signed weights; we discount it. The interactions themselves
+replicate (in-tree Var-SortnRegress vs FLOP on SHD, SID and orientation in all
+three parametrisations; chain rel- vs $R^2$-SortnRegress on SID and
+orientation, and on SHD in the short-horizon cells); sign reversals on SHD did
+not recur because the B1-NL level differences are larger.
+
+\textbf{Competitive learners: the second artefact.} The fixed start also
+makes the window var-sortable, because variance accumulates from the
+noise-only first slice (Var-SortnRegress $+0.20$ raw, $+0.002$ standardised;
+rel-SortnRegress is scale invariant). A third planned experiment
+(\cref{app:b1x}; 384 new data sets, families ring, chain, in-tree, ER($c{=}2$),
+$T\in\{3,5\}$) ran DAGMA \citep{bello2022dagma}, NOTEARS
+\citep{zheng2018notears} and GOLEM \citep{ng2020golem} with default settings on
+raw and standardised data (\cref{tab:b1x}). On raw data all four variants
+improved sharply under G1 (order accuracy $+0.16$ to $+0.23$, SHD$/|E|$ $-0.41$
+to $-0.55$; Holm $\le4\cdot10^{-8}$). This
+changed their ranking against FLOP: on in-trees DAGMA and NOTEARS beat FLOP
+under G1 and lost under G2 (both reversals Holm-significant and repeated on
+SID and order accuracy; DAGMA's also with first-slice pairs excluded; GOLEM
+only drew level with FLOP under G1), and a continuous method had the lowest
+mean SHD$/|E|$ among label-free methods in 3 of 8 (family, $p$) cells under G1
+(one of them by $0.09$ against $0.10$, untested) against 0 of 8 under G2. The
+plan had predicted no rank change against FLOP; that prediction failed. It
+had predicted that standardisation would reduce the gain without removing it.
+By the plan's rule this held, except that DAGMA's SHD gain was removed; but
+the order-accuracy effect of the start became negative for DAGMA and GOLEM
+($-0.06$ to $-0.10$), which the plan had not expected, and NOTEARS kept a small
+significant gain ($+0.036$; SHD$/|E|$ $-0.077$). We read the ranking changes
+as a var-sortability effect, but this is a hypothesis, and the evidence for
+it is weak. Standardised DAGMA and GOLEM are below chance in order accuracy
+under both starts ($0.31$--$0.42$), so they cannot show whether a scale-free
+part remains; standardised NOTEARS shows that some does; the fixed start also
+raises $R^2$-sortability, which is scale free; and the var-sortability gain
+is the same on rings and chains while the learners' gains are not. A control
+that matches marginal variances across the two starts has not been run. In
+any case \cref{thm:limit,thm:stat} do not predict these ranking changes; they
+cover the scale-free gain of the sort baselines (rel-SortnRegress $+0.19$
+again here). PCMCI+ \citep{runge2020pcmciplus}, which uses the time labels,
+recovers the window under both generators ($\mathrm{SHD}/|E|=0.02$).
+Holm across all 21 confirmatory claims of B1, B1-NL, B3 and this experiment
+keeps every claim except the B1-NL swap claim under signed weights ($p=0.108$).
+
+\begin{table}[t]
+\caption{Competitive learners (\cref{app:b1x}), raw data unless noted; 96
+graphs, G1 / G2. OA: ancestral order accuracy; $\Delta$: G1$-$G2 with
+graph-cluster 95\% CI. GOLEM-NV at $p=5$ only.}
+\label{tab:b1x}
+\vskip 0.05in
+\centering\scriptsize\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lccc}
+\toprule
+method & SHD$/|E|$ & OA & $\Delta$OA \\
+\midrule
+FLOP & .19 / .52 & .89 / .77 & -- \\
+DAGMA & .35 / .90 & .80 / .60 & $+.197$ [.177,.216] \\
+NOTEARS & .47 / .89 & .74 / .59 & $+.156$ [.136,.175] \\
+GOLEM-NV & .39 / .80 & .79 / .56 & $+.232$ [.205,.258] \\
+DAGMA, std. & .87 / .87 & .35 / .41 & $-.064$ [$-$.079,$-$.048] \\
+NOTEARS, std. & .76 / .84 & .49 / .46 & $+.036$ [.022,.049] \\
+in-trees: DAGMA & .08 / .87 & & \\
+\quad NOTEARS / FLOP & .13 / .76; .30 / .56 & & \\
+PCMCI+ (labels) & .02 / .02 & 1.0 / 1.0 & -- \\
+\bottomrule
+\end{tabular}
+\vskip -0.1in
+\end{table}
+
+\textbf{Which generators are exposed.} Two conditions are needed. First, the
+slices must be given to a method that does not use time order; a single
+record given to a time-series method is outside this threat model. Second,
+the start must matter: for the graph artefact of \cref{sec:exact} this means
+a burn-in shorter than $\Delta\tau_{\max}$ steps, and for the variance
+artefact it means a start that has not mixed in distribution, which depends on
+the spectral radius and which we did not compute for any deployed generator.
+We read the source code of common time-series generators (\cref{app:b1x}).
+The time-unrolled construction of \citet{reisach2026topological} meets both
+conditions: it starts at $t=1$ with no burn-in and gives every slice to the
+method as a separate variable (its data code is not public). The others
+produce one record for time-series methods, so they fail the first condition
+as shipped. On the second: an exact stationary start
+\citep{herman2025unitless} removes both artefacts; burn-ins of 100 to 1000
+steps (causalnex, the Neural-GC simulators \citep{tank2021neural}) remove the
+graph artefact and the variance artefact only if the process mixes within
+them; tigramite's \texttt{structural\_causal\_process} \citep{tigramite} drops
+$\lfloor0.2T\rfloor$ steps, its older \texttt{var\_process} none, the CDML
+generator \citep{lawrence2021dgp} $2\tau_{\max}$, and CausalTime's demo rolls
+out 20 steps \citep{cheng2024causaltime}, so windows cut from their first
+steps would be exposed. We could not check how the CauseMe data were
+initialised.
+
+%=============================================================================
+\section{Finite-Sample Theory}
+\label{sec:finite}
+
+We now ask whether the population relatives can be estimated. $X$ is a
+zero-mean stationary Gaussian process with absolutely summable auto- and
+cross-covariances $\gamma_{ab}(h)$, standardised so that $\gamma_{aa}(0)=1$,
+observed at $n$ times. Two nodes are declared relatives if the Fisher-$z$ test
+of the sample correlation $\hat r_{ab}$ rejects at level $\alpha$ with
+Bonferroni over $m=d(d{-}1)/2$ pairs, i.e. $|\hat r_{ab}|>\tanh(z_c/\sqrt{n'-3})$,
+$z_c=\Phi^{-1}(1-\alpha/2m)$; $\hat\rho(v)=1+\#$declared partners. The
+\emph{nominal} test uses $n'=n$. Let
+$B_{ab}=\sum_h|\gamma_{aa}(h)\gamma_{bb}(h)+\gamma_{ab}(h)\gamma_{ab}(-h)|$
+(for an independent pair $B_{ab}=\sum_h|\rho_a(h)\rho_b(h)|$, at least the
+Bartlett sum $W_{ab}=\sum_h\rho_a(h)\rho_b(h)$, with equality iff all products
+are nonnegative; e.g.\ $4.56$ against $0.22$ for AR(1) coefficients $0.8$ and
+$-0.8$).
+
+\textbf{F1: recovery and effective sample size.} That the nominal-$n$ test has
+the wrong size under autocorrelation is classical: effective degrees of
+freedom go back to \citet{bartlett1935}, with spatial and multivariate versions
+in \citet{clifford1989} and \citet{roy1989}, and the variance with exactly our
+summand $B_{ab}$ is in \citet{afyouni2019effective}. We add a non-asymptotic
+exact-recovery bound for the relatives set (\cref{thm:f1}, \cref{app:finite}):
+if the thresholds separate the population correlations by more than explicit
+deviations, the declared set and hence $\hat s=\srho^{\mathrm{pop}}$ are
+recovered with failure probability decaying as
+$\exp(-n\min(\tau,\rho_{\min}-\tau)^2/(2(\sqrt B+\rho_{\max}\sqrt{D_\gamma})^2))$,
+so $n/B$ acts as an effective sample size. For i.i.d.\ snapshots $B=1+\rho^2$;
+under strong persistence $B$ can be in the tens. This bound is for a fixed
+threshold; for the Bonferroni Fisher-$z$ threshold $\tau_n\asymp z_c/\sqrt{n'}$
+that we use, the failure probability it certifies tends to
+$d(d{-}1)e^{-z_c^2/(2B)}>0$ ($0.089$ for i.i.d.\ data, $d=5$, $\alpha=0.01$;
+\cref{prop:f1scope}), and recovery is instead guaranteed asymptotically
+(\cref{prop:plugin}).
+
+\begin{proposition}[size distortion of the nominal test]\label{prop:nominal}
+In this setting, a non-relative pair is declared by the nominal test with
+probability $\to2\bar\Phi(z_c/\sqrt{W_{ab}})$, $W_{ab}=\sum_h\gamma_{aa}(h)\gamma_{bb}(h)$
+($\le B_{ab}$, with equality iff all products are nonnegative), above the nominal $\alpha/m$ when $W_{ab}>1$. With
+$\neff=n(1-\rho^2)^2/W_{ab}$ ($W$ the delta-method Bartlett variance) the
+false-positive rate tends to $\alpha/m$.
+\nolean{uses the multivariate Breuer--Major theorem}
+\end{proposition}
+The joint asymptotic normality used here follows from the multivariate
+Breuer--Major theorem \citep{arcones1994limit,nourdin2011quantitative}
+(\cref{app:finite}). On real data
+$\neff$ is estimated by $n/\hat B_{ab}$,
+$\hat B_{ab}=\max(1,1+2\sum_{h=1}^{K}\hat\rho_a(h)\hat\rho_b(h))$. If
+$K=K_n\to\infty$ with $K_n=o(n)$, $\hat B_{ab}$ is consistent, the plug-in test
+has asymptotic size at most $\alpha/m$ per pair, and the relatives set is
+recovered with probability at least $1-\alpha$ in the limit
+(\cref{prop:plugin}). Our code uses a fixed $K$ ($20$--$100$), which controls
+size only if the truncated sum captures the Bartlett sum: at AR coefficient
+$0.99$ and $K=50$ the size is $0.113$ against $0.05$, while on the B3 data
+$K$ up to $300$ changes none of 2{,}730 pair decisions (\cref{app:finite}). We
+did not run this check on the river data, which are the most persistent, or
+on study~3 and E1. For linear
+processes with non-Gaussian i.i.d.\ innovations the null variance, and hence
+the size results, are unchanged, because independent series share no fourth
+cumulant; for relatives the variance changes, which affects power but not the
+limits (\cref{rem:nongauss}).
+
+\textbf{F2 and F3: saturation by a latent driver}
+(\cref{prop:f2,prop:f3}, \cref{app:finite}). Let every node load on a
+stationary latent driver $C$, $X_v=Y_v+b_vC$, with variance share $\ell_v$.
+Then summary non-relatives have correlation
+$\kappa_{uv}=\mathrm{sgn}(b_ub_v)\sqrt{\ell_u\ell_v}$, every pair is a population
+relative and the population rel-sortability is exactly $1/2$. A non-relative
+pair is detected with probability above $1/2$ once
+$n>\nhalf=3+(z_c/\atanh\kappa)^2\approx z_c^2/\ell^2$, whatever the
+autocorrelation: a driver with share $0.1$ saturates the count at
+$n\approx10^3$ and one with share $0.64$ at $n\approx22$. Conditioning on a
+proxy of the driver with reliability $r<1$ leaves a nonzero partial
+correlation, so it helps only if $r$ exceeds an explicit $r_{\mathrm{crit}}$
+($0.95$ for $\ell=0.64$ at our thresholds). The algebra of both statements is
+machine-checked; the probability statements are not. The non-asymptotic
+bounds are loose (factors 3--13 in $n$, \cref{app:sims}); the asymptotic
+statements matched every simulation to within $0.03$.
+
+%=============================================================================
+\section{Machine-Checked Proofs}
+\label{sec:lean}
+
+The formalisation (Lean~4, \citealp{demoura2021lean4}, with Mathlib,
+\citealp{mathlib2020}; 4{,}159 lines in 16 files, clean rebuild of the final
+state) certifies the exact and stationary results of \cref{sec:exact}
+(\cref{thm:edge,thm:limit,thm:stat}, \cref{cor:iff,cor:statiff},
+\cref{prop:boundary}), including the $\Delta$ forms of the bound and the
+burn-in and the sharpness example of \cref{rem:sharp}, the loop-free exact
+edge value and the accuracy reading, the algebra of the real-data estimand
+$\tilde s$ (\cref{app:estimand}), and the deterministic algebra of F1--F3. It
+does \emph{not} certify the ER limits, the loop-free limit and periodicity,
+the lag-weighted extension, or any probability bound or limit theorem. The
+axiom report lists 163 declarations, each depending only on
+\texttt{propext}, \texttt{Classical.choice} and \texttt{Quot.sound}, and the
+sources contain no \texttt{sorry}, \texttt{admit} or \texttt{axiom} (33
+headline theorems, 53 graph lemmas, 65 algebraic facts, many elementary, and
+12 examples). Relatives, $\srho$, $\GT$ and the windows are defined from
+scratch following \citet{reisach2026topological}. No human has yet checked that each Lean
+statement matches its paper statement. \Cref{app:lean} maps every statement to its Lean names and status.
+
+
+%=============================================================================
+\section{Real-Data Evidence}
+\label{sec:real}
+
+\textbf{Protocol.} We ran four studies and the later test B3, each with an
+analysis plan (predictions, thresholds, estimator, seeds, kill rules)
+committed before any dependence statistic of its data was computed. The plans
+were written and executed by AI agents, with gaps of minutes to hours and no
+external registry, so we call them \emph{time-stamped analysis plans}, not
+pre-registrations (\cref{app:prereg}). The estimand $\tilde s$ is the edge
+average of the scores of the population lag-0 relatives counts among the
+observed nodes (\cref{def:estimand}, \cref{app:estimand}); the estimator is the
+count of \cref{sec:finite} at $\alpha=0.01$. Every test, threshold, result and
+verdict is in \cref{tab:real} (\cref{app:real}), where the full account is
+given; the graded criteria P2, P3, P4, P6, P9 and Q9 failed.
+
+\textbf{CausalRivers: a failed test, explained post hoc.} River networks are
+in-forests, so \cref{cor:statiff} predicts $\tilde s>1/2$ (mean $0.82$). The
+estimated relatives sort had orientation accuracy $0.50$ $[0.49,0.51]$, because
+$98\%$ of non-relative station pairs tested dependent. Read through F2, the
+non-relative correlations $\kappa\approx0.64$--$0.74$ give
+$\nhalf\approx20$--$27$ against records of $n=377$--$3{,}652$ steps
+(\cref{fig:sat}, \cref{app:real}): the count was saturated. This account is not
+a blind prediction, since an earlier exploratory project had already seen the
+regional dependence. Conditioning on a regional proxy also failed ($74\%$
+dependent), consistently with F3 (estimated reliability $0.62$, required
+$0.87$).
+
+\textbf{Causal Chambers: partial support.} In the wind tunnel
+\citep{gamella2025chambers} the actuators are independent random walks, hence
+separate source SCCs. Saturation was absent ($0.039$) and the count oriented
+the edges predicted sorted with accuracy $0.656$ $[0.637,0.675]$, but the graded
+agreement missed its threshold (Spearman $0.267<0.3$), so by the plan this is
+not a positive demonstration; 16 of 26 edges are undetectable at lag~0, and
+the graph is bipartite, so the prediction coincides with ``sensors have more
+relatives than actuators''. In the light tunnel, E1 passed 8/8 against naive
+predictors on its primary graph, but there the prediction coincides with a
+weak-component-size rule and is carried by ties, and on the published graph a
+sensor indicator wins on the strictly predicted edges (\cref{app:e1}). B3
+(\cref{app:b3}), on held-out light-tunnel data with several sources per
+component, separated the theorem from that rule: $99.8\%$ of the 2{,}361
+instances where the two disagree were sorted as predicted (30/30 units). On
+these instances E1's naive sort rules agree with the theorem. The test was
+low-risk (same device, results 3--4 minutes after the plan) and failed where
+the graph is unfaithful (an almost constant source; one series whose data
+contradicted the primary graph). A lagged-relatives test (E2, \cref{app:e2})
+raised detection from $0.328$ to $0.398$ but failed its graded criterion.
+
+%=============================================================================
+\section{Discussion and Limitations}
+\label{sec:disc}
+
+\textbf{For benchmark design.} The finite time-unrolled generator is
+rel-sortable above $1/2$ for every summary graph that is not a union of
+strongly connected components (\cref{cor:iff}), strong connectivity alone does
+not help at the short horizons proposed for benchmarks (\cref{sec:b1}), and
+part of the excess comes only from the start at $t=1$. We recommend three
+things. (a) Start trajectories from the stationary distribution (an exact
+Lyapunov or Cholesky start, as in \citealp{herman2025unitless}), or use a
+burn-in that is checked for distributional mixing. A burn-in of $\Delta$ slices
+($\Delta\tau_{\max}$ with lags up to $\tau_{\max}$) removes the structural
+artefact and cannot be shorter in general (\cref{thm:stat,rem:sharp}), but it
+does not remove the distributional transient, which decays with the spectral
+radius: B1 needed 100 steps to pass its mixing check. (b) Standardise columns,
+since the fixed start also inflates var-sortability, and the raw-data gains of
+DAGMA, NOTEARS and GOLEM largely disappear on standardised data. (c) Score the window without first-slice pairs
+or as an ADMG: a latent burn-in makes the last burn-in slice a set of latent
+common causes of the first window slice, so a labels-using reference that has
+normalised SHD $0.044$ under the fixed start has $0.273$ after a burn-in, but
+$0.041$ against $0.048$ without first-slice pairs. An algorithm that sees time
+stamps orients every cross-time edge for free, so the artefact matters for
+methods that do not use time order. Random summary graphs are sortable only
+near criticality.
+
+\textbf{For real data.} Population rel-sortability above $1/2$ does not imply
+that a relatives count can be estimated. Two conditions are needed: no latent
+common driver with share $\ell$ such that $n\gtrsim z_c^2/\ell^2$ (or a
+near-perfect, rank-one proxy), and relatives detectable at lag~0 at the
+available $\neff$. Diagnostic: compare $\neff$ with
+$3+(z_c/\atanh\hat\kappa)^2$, where $\hat\kappa$ is the typical correlation of
+pairs believed unrelated; if $\neff$ is far above it, the count is saturated
+whatever the graph.
+
+\textbf{Limitations.} The closed forms assume self-loops at every node and
+unit lags (\cref{app:noloop,app:lags}). The ER limits are paper proofs not yet
+checked by a human probabilist; they are iterated limits ($T\to\infty$ at
+fixed $p$, then $p\to\infty$; the stationary value needs no $T$-limit), with
+no rates and no result for fixed $T$. \Cref{sec:agg} covers linear SVARs only.
+The finite-sample bounds are loose; \cref{prop:zero} and the probabilistic
+parts of F1--F3 are proved on paper only, for Gaussian processes (the
+non-Gaussian CLT step is cited, not re-proved), and our code's fixed $K$
+controls size only away from a unit root. The analysis plans are internally
+time-stamped and agent-executed (push order cannot show that nothing was
+computed before a plan), and the CausalRivers plan was not blind to an
+earlier analysis of the same data. The positive real-data evidence comes from
+one device per chamber; E1 coincides with a weak-component-size rule on its
+primary graph and is carried mainly by ties; B3 separates the theorem from
+that rule but on the same light tunnel, with no external registration. The
+graded criteria P2, P3, P4, P6, P9, Q9 and one B3 secondary set failed. The
+benchmark experiments are simulations at $n=1000$; the learner extension uses
+one linear-Gaussian parametrisation, $T\le5$, default hyperparameters and
+GOLEM at $p=5$ only. Our theory does not predict the ranking changes among
+competitive methods; their attribution to var-sortability is a hypothesis
+without a variance-matched control, and the plan's prediction of no rank
+change failed. The detectability calculation and the re-analyses with
+graph-cluster inference are post hoc, and the former does not isolate the
+structural mechanism. Exposure of deployed generators to the variance
+artefact was not measured (no mixing times).
+
+\section*{Impact Statement}
+This paper concerns how simulated causal-discovery benchmarks are built. Its
+main practical consequence is that some published comparisons of methods may
+partly reflect how the simulations were started rather than the methods; we
+see no direct societal risk beyond the general ones of machine learning.
+
+\section*{Statement on the Use of AI Tools}
+Most of this project was carried out with AI coding agents (Claude-based)
+working under the authors' direction. The paper proofs (including
+\cref{app:erproof}), all Lean code, all experiment and analysis code, the
+analysis plans, the simulated pre-submission reviews that motivated two
+revisions, and the manuscript text were generated by these agents. What is
+machine-checked: the 163 Lean declarations of \cref{sec:lean} (Lean kernel,
+standard axioms only), which cover \cref{sec:exact}'s exact and stationary
+results including the $\Delta$ forms of \cref{thm:limit,thm:stat} and the
+sharpness of $B\ge\Delta$, the estimand algebra and the deterministic algebra of
+F1--F3. No human has checked that the Lean statements say what the paper
+statements say; the map in \cref{app:lean} is the agents' reading. What is
+checked only by computation: the enumeration of \cref{app:enum,app:noloop},
+the ER numerics and the simulations of \cref{app:sims}. What no human has yet
+read line by line: the paper-only proofs, namely \cref{app:erproof},
+\cref{prop:zero}, \cref{thm:agg}, the probabilistic parts of
+\cref{thm:f1,prop:nominal,prop:f2,prop:f3,prop:plugin}, \cref{prop:f1scope},
+\cref{rem:nongauss}, the loop-free limit results of \cref{app:noloop} and the
+lag-weighted extension (\cref{app:lags}). The authors take responsibility for
+all content.
+
+\section*{Artefact Statement}
+Code, a pinned environment (\texttt{requirements.txt}; Lean 4.35.0, Mathlib
+v4.35.0), dataset sources with SHA-256 checksums (\texttt{DATA.md}), the
+analysis plans, run logs and a reproduction script (\texttt{reproduce.sh},
+with stages for the Lean build, the graph checks, the simulations including
+the benchmark experiments and the learner extension, the post hoc
+re-analyses, and the real-data studies; \texttt{REPRODUCE.md}) are provided as
+supplementary material (anonymised). Raw data are public (CausalRivers; Causal
+Chambers, CC BY 4.0) and are not redistributed.
+
+\bibliography{refs}
+\bibliographystyle{icml2026}
+
+\newpage
+\appendix
+\onecolumn
+\input{appendix}
+
+\end{document}

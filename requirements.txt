@@ -1,0 +1,21 @@
+# Core (SPADE model, quick start, synthetic benchmarks)
+torch
+numpy
+scipy
+pandas
+scikit-learn
+matplotlib
+
+# Baselines used in the benchmarks
+dagma
+gcastle
+tigramite
+lingam
+statsmodels
+seaborn
+
+# SCORE / NoGAM baselines (not on PyPI; install from a clone):
+#   git clone https://github.com/py-why/dodiscover && pip install ./dodiscover
+
+# Older data-download and streaming prototype only (src/data.py, src/kafka_client.py, notebook):
+#   pip install yfinance pandas_datareader fredapi aiokafka pykan nest_asyncio

@@ -1,0 +1,123 @@
+%% Elsevier article (elsarticle) — formatted for Array.
+%% Single-column preprint with author-year citations.
+\documentclass[preprint,12pt,authoryear]{elsarticle}
+
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{url}
+\usepackage{enumitem}
+\usepackage{adjustbox}
+\emergencystretch=3em
+
+% theorem environments
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{assumption}{Assumption}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+\newcommand{\pa}{\mathrm{pa}}
+\newcommand{\Real}{\mathbb{R}}
+\newcommand{\indep}{\perp\!\!\!\perp}
+
+% headline number filled in from experimental_results/NUMBERS.json
+\newcommand{\forecastmse}{0.029}
+
+\journal{Array}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{{SPADE}: spline additive-noise {DAG} estimation for interpretable
+nonlinear causal discovery in managerial decision support}
+
+%% Array is single-blind: author details are included here.
+\author[inst1]{Quang-Vinh Dang\fnref{fn1}}
+\ead{vinh.dq4@buv.edu.vn}
+\author[inst2]{Dat Le}
+\ead{datla@uef.edu.vn}
+\author[inst3]{Minh Ngoc Dinh\corref{cor1}}
+\ead{minh.dinh@maeducation.com}
+
+\affiliation[inst1]{organization={British University Vietnam},
+            city={Hung Yen}, country={Vietnam}}
+\affiliation[inst2]{organization={Ho Chi Minh City University of Economics and Finance},
+            city={Ho Chi Minh City}, country={Vietnam}}
+\affiliation[inst3]{organization={Millennia Education},
+            city={Ho Chi Minh City}, country={Vietnam}}
+\cortext[cor1]{Corresponding author.}
+\fntext[fn1]{Manuscript submitted by Quang-Vinh Dang on behalf of all authors, for convenience of the submission process; the corresponding author is Minh Ngoc Dinh.}
+
+\begin{abstract}
+Understanding causal relationships in organizational time-series data is critical
+for managerial decision-making, yet forecasting systems often trade
+interpretability for accuracy. We introduce \textbf{SPADE} (SPline Additive-noise
+DAG Estimation), an information-systems artifact built on Kolmogorov--Arnold
+networks that, from a single differentiable model, learns an interpretable
+non-linear causal graph and produces one-step forecasts. SPADE predicts each
+variable \emph{only} through per-(cause, lag) B-spline edge functions of its
+candidate parents---an information bottleneck that makes the learned structure
+identifiable---with an edge-level group-lasso for sparsity and an optional
+acyclicity constraint on contemporaneous edges. We evaluate it against recent
+differentiable DAG learners (DAGMA, GraN-DAG, GOLEM, non-linear NOTEARS),
+score-matching ordering methods (SCORE, NoGAM), and temporal methods (PCMCI,
+VAR-LiNGAM), using threshold-free AUROC/AUPRC, paired significance tests, and
+hyperparameters tuned only on held-out seeds. On non-linear instantaneous DAGs
+SPADE attains AUROC~$\approx$~0.92--0.95 across widths $d\in\{6,10,20\}$,
+clearly ahead of every fixed-architecture gradient-based learner and of SCORE;
+against NoGAM the result is mixed (ahead at two of three widths, behind at
+$d{=}10$), while SPADE trains $275$--$930\times$ faster and exposes the edge
+functions that neither score-matching method provides. A variant with a dense
+backbone collapses to chance, confirming that the bottleneck drives
+identifiability. On lagged structure SPADE is perfect on linear graphs and
+competitive on non-linear ones, trailing the best conditioning-based methods;
+forecasting is competitive but not best (MSE~$\approx\forecastmse$ on an
+8-asset financial panel). On three public non-financial datasets (bike-sharing demand, daily and hourly, and Beijing air quality), scored against domain-certain background knowledge, SPADE leads on daily data, ties linear NOTEARS on $2{,}000$-row hourly samples, and leads on the full hourly series ($n=17{,}303$ and $41{,}543$). On the financial panel, the learned graph
+is stable well above chance (permutation test, $4.7\times$), but a stationary
+(returns) re-analysis collapses it to an uninformative graph, so the levels-based
+graph reflects shared non-stationary co-movement rather than validated causal
+structure. SPADE's spline edge functions expose linear, saturating, and
+threshold-like dependencies, supporting a ``glass-box'' decision-support tool for
+moderate-dimensional, non-linear business systems whose boundary conditions we
+state explicitly.
+\end{abstract}
+
+\begin{keyword}
+Causal discovery \sep Kolmogorov--Arnold networks \sep Interpretable machine
+learning \sep Time-series forecasting \sep Decision support systems \sep
+Directed acyclic graphs
+\end{keyword}
+
+\end{frontmatter}
+
+% Include the Introduction Section
+\input{jmis_introduction}
+
+% Include the Method Section
+\input{jmis_method}
+
+% Include the Results Section
+\input{jmis_results}
+
+% Include the Discussion Section
+\input{jmis_discussion}
+
+% Include the Conclusion Section
+\input{jmis_conclusion}
+
+\appendix
+\input{jmis_appendix}
+
+\bibliographystyle{elsarticle-harv}
+\bibliography{references}
+
+\end{document}

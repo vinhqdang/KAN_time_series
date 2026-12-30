@@ -1,0 +1,66 @@
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We presented SPADE, an information-systems artifact that couples
+Kolmogorov--Arnold edge functions with differentiable, lag-aware DAG learning to
+produce, from one differentiable model, both a one-step forecast and an
+interpretable causal graph. Methodologically, SPADE separates lagged from
+contemporaneous adjacencies and enforces acyclicity only on the contemporaneous
+block via an Augmented Lagrangian scheme---a formulation we specify in full,
+including its hyperparameter schedule and convergence criteria.
+
+Our evaluation is deliberately candid about where SPADE helps and where it does
+not. The headline result is on \emph{non-linear instantaneous} causal discovery,
+where SPADE's learnable spline edges recover additive-noise DAGs at
+AUROC~$\approx$~0.92--0.95 across $d\in\{6,10,20\}$, with its group-lasso weight
+tuned on validation seeds disjoint from the reported ones. It decisively beats
+every fixed-architecture, gradient-based non-linear DAG learner (DAGMA-nonlinear,
+GraN-DAG, NOTEARS-MLP, all $\le$0.6), matches or beats the linear ones, and does
+so at a fraction of their runtime---the regime where the KAN edge functions confer
+a real advantage \emph{relative to that family}. Against score-matching methods
+the result is mixed: SPADE beats SCORE at every width and NoGAM at $d{=}6,20$ but
+trails NoGAM at $d{=}10$ (0.926 vs.\ 0.955), while training some
+$275$--$930\times$ faster and yielding inspectable edge functions that neither
+score-matching method provides. On lagged structure SPADE is competitive
+(perfect on linear; on non-linear it beats KAN-Granger baselines and NOTEARS but
+trails conditioning-based PCMCI/VAR-LiNGAM). The key design lesson is that
+identifiability hinges on an information bottleneck: predicting each variable
+only through its incoming edges, not through a dense backbone (which collapses to
+chance). Forecasting is competitive but not best (MSE~$\approx$~0.029 against
+0.024 for the strongest normalization-matched baseline). On three non-financial real datasets with partial ground truth from domain knowledge (Section~\ref{sec:bike}), SPADE is best on daily bike-sharing demand, statistically tied with linear NOTEARS on small samples of two hourly datasets, and ahead of it on the full hourly series; its edge functions behave as expected where the edges are retained, but at hourly resolution most of the checked edges were pruned.
+On financial data---an observational setting where causal sufficiency cannot be
+verified---SPADE recovers a directed graph of \emph{candidate} mechanisms, not
+verified causal effects, whose stability exceeds a permutation-based chance
+level by $4.7\times$ ($p<0.0001$) and whose spline edge functions expose the
+shape of each candidate dependency for expert review.
+
+Beyond lagged structure, the model handles \emph{instantaneous} causal structure
+as a self-masked non-linear SEM whose contemporaneous graph is kept acyclic by the
+ALM; on data with a known instantaneous DAG it recovers the graph and outperforms
+linear NOTEARS on non-linear mechanisms. We also validate the recovered structure
+beyond self-consistency---via a permutation test, a time-reversal placebo, and a
+ground-truth structural-change experiment in which SPADE both detects a known
+regime break and recovers the two distinct graphs.
+
+SPADE's contribution is therefore best understood as a \emph{unified,
+interpretable decision-support artifact} that delivers competitive structure
+recovery (lagged and instantaneous) \emph{together} with interpretable mechanisms,
+coupled forecasting, and scaling to $d{=}50$. We report two candid negative
+results rather than omit them: documented real-world policy shocks are not
+cleanly recoverable from observational macro data (Section~\ref{sec:real}),
+and redoing the real-data causal analysis on a stationary (returns) rather
+than a levels representation collapses the learned graph to an
+uninformative, fully-connected structure, because daily returns on these
+assets carry little one-step-ahead predictive signal
+(Section~\ref{sec:returns})---the levels-based graph should therefore be read
+as evidence of shared non-stationary co-movement, not validated short-horizon
+causal structure. Its main limitations---the per-edge
+spline evaluation cost (and the $O(d^3)$ acyclicity term for instantaneous
+graphs), and the causal-sufficiency and stationarity assumptions required to read
+edges causally---define a clear agenda: (1) low-rank/log-det acyclicity for higher
+$d$; (2) $\ell_0$-style gates as an alternative to the group-lasso; and
+(3) expert user studies to quantify, rather than assert, interpretability. As
+organizations lean further on AI for strategy, artifacts that are simultaneously
+predictive, transparent, and honest about their boundaries are essential; SPADE
+is a step in that direction.
